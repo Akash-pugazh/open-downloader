@@ -1,0 +1,3 @@
+# Tested together on Windows; kept separate from the system yt-dlp executable.
+spotdl==4.6.0
+yt-dlp[default]==2026.12.6
