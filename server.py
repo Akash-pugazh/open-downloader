@@ -23,6 +23,7 @@ AUTHORITY = f'{HOST}:{PORT}'
 ORIGIN = f'http://{AUTHORITY}'
 TOKEN = secrets.token_urlsafe(32)
 ROOT = Path(__file__).resolve().parent
+BUNDLED_PYTHON = None  # Set only by the single-file Windows launcher.
 DOWNLOADS = Path.home() / 'Videos' / 'Online Downloads'
 MUSIC = Path.home() / 'Music' / 'Spotify Downloads'
 STATE = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'LocalVideoDownloader'
@@ -376,7 +377,7 @@ def run_spotify_sources(key, url, job, profile):
             check_running(job)
             job.update(progress=None, provider='youtube-pair' if provider == 'youtube-music' else provider,
                        phase='Reading Spotify metadata')
-        command, folder, manifest, report = spotify_command(STATE, MUSIC, url, key, ffmpeg, provider)
+        command, folder, manifest, report = spotify_command(STATE, MUSIC, url, key, ffmpeg, provider, BUNDLED_PYTHON)
         on_line(f'Audio sources: {source_label}')
         try:
             code = run_tool(command, on_line, folder, job, profile)
@@ -409,6 +410,15 @@ def next_job(spotify_worker):
                  and (not spotify_worker or spotify_item(job['url']) not in active_items)), None)
 
 
+def downloader_command():
+    if BUNDLED_PYTHON:
+        return [str(BUNDLED_PYTHON), '-I', '-B', '-m', 'yt_dlp', '--ffmpeg-location', str(ROOT / 'tools')]
+    exe = shutil.which('yt-dlp')
+    if not exe:
+        raise RuntimeError('yt-dlp is missing from PATH. Run Install.ps1 again.')
+    return [exe]
+
+
 def worker(spotify_worker=False):
     while True:
         with LOCK:
@@ -424,10 +434,7 @@ def worker(spotify_worker=False):
                     job['phase'] = 'Checking saved tracks'
                 run_spotify(key, url, job)
                 continue
-            exe = shutil.which('yt-dlp')
-            if not exe:
-                raise RuntimeError('yt-dlp is missing from PATH. Run Install.ps1 again.')
-            cmd = [exe, '--ignore-config', '--config-locations', str(ROOT / 'yt-dlp.conf'),
+            cmd = [*downloader_command(), '--ignore-config', '--config-locations', str(ROOT / 'yt-dlp.conf'),
                    '--paths', str(DOWNLOADS), *options, '--', url]
             def on_line(line):
                 pct = PROGRESS.match(line)
@@ -516,6 +523,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {'error': 'Open the app using its 127.0.0.1 address.'})
         if self.path == '/':
             page = (ROOT / 'index.html').read_text(encoding='utf-8').replace('__TOKEN__', TOKEN)
+            if BUNDLED_PYTHON:
+                page = page.replace('id="quit" hidden', 'id="quit"')
             return self.send_body(200, page.encode('utf-8'), 'text/html; charset=utf-8')
         if self.path in ASSETS:
             return self.send_body(200, (ROOT / self.path[1:]).read_bytes(), ASSETS[self.path])
@@ -544,6 +553,16 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get('Host') != AUTHORITY or self.headers.get('Origin') != ORIGIN
                 or self.headers.get('X-Download-Token') != TOKEN):
             return self.reply(403, {'error': 'Open or reload the local app and try again.'})
+        if self.path == '/api/quit' and BUNDLED_PYTHON:
+            with LOCK:
+                if any(job['status'] in ('Queued', 'Downloading', *INTERRUPT) for job in JOBS.values()):
+                    return self.reply(409, {'error': 'Pause active jobs before quitting.'})
+                self.server.stopping = True
+            try:
+                self.reply(200, {'stopped': True})
+            finally:
+                self.server.shutdown()
+            return
         if self.path == '/api/reveal':
             try:
                 data = self.read_json()
@@ -563,7 +582,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, result)
         action = re.fullmatch(r'/api/jobs/([a-f0-9]{16})/(pause|resume|cancel|retry)', self.path)
         if action:
-            return self.reply(*control_job(*action.groups()))
+            with LOCK:
+                if getattr(self.server, 'stopping', False):
+                    return self.reply(503, {'error': 'Open Downloader is closing.'})
+                result = control_job(*action.groups())
+            return self.reply(*result)
         if self.path != '/api/jobs':
             return self.reply(404, {'error': 'Not found'})
         try:
@@ -575,19 +598,26 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, AttributeError, TimeoutError) as exc:
             return self.reply(400, {'error': str(exc) if type(exc) is ValueError and str(exc) else 'Invalid request.'})
         with LOCK:
+            if getattr(self.server, 'stopping', False):
+                return self.reply(503, {'error': 'Open Downloader is closing.'})
             queued = enqueue(urls, options, mode, settings, paused=data.get('paused') is True)
         if not queued:
             return self.reply(429, {'error': 'Not enough queue space. Wait or submit fewer links.'})
         self.reply(202, {'count': len(urls)})
 
 
-def main():
+def main(on_ready=None):
     STATE.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=STATE / 'server.log', level=logging.INFO,
                         format='%(asctime)s %(levelname)s %(message)s', encoding='utf-8')
     try:
         DOWNLOADS.mkdir(parents=True, exist_ok=True)
-        with ThreadingHTTPServer((HOST, PORT), Handler) as server:
+        with ThreadingHTTPServer((HOST, PORT), Handler, bind_and_activate=False) as server:
+            # Windows SO_REUSEADDR can otherwise bind two launchers to the same port.
+            if os.name == 'nt':
+                server.allow_reuse_address = False
+            server.server_bind()
+            server.server_activate()
             with LOCK:
                 load_queue()
                 if JOBS:
@@ -596,6 +626,8 @@ def main():
             for _ in range(SPOTIFY_SLOTS):
                 threading.Thread(target=worker, args=(True,), daemon=True).start()
             logging.info('Listening on %s', ORIGIN)
+            if on_ready:
+                on_ready(server)
             server.serve_forever()
     except Exception:
         logging.exception('Server stopped')

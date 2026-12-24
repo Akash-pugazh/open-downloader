@@ -277,13 +277,32 @@ function navigate(moveFocus) {
 }
 let refreshTimer;
 let polling = false;
+let closed = false;
+byId('quit').addEventListener('click', async () => {
+  byId('quit').disabled = true;
+  try {
+    await api('/api/quit', {});
+    closed = true;
+    clearTimeout(refreshTimer);
+    byId('quit').hidden = true;
+    byId('connection').textContent = 'Server stopped';
+    byId('connection').classList.add('offline');
+    document.querySelector('main').replaceChildren(node('h1', 'Open Downloader stopped'),
+      node('p', 'You can close this tab. Run Open-Downloader.exe to start again.'));
+    document.querySelector('.topbar').hidden = true;
+  } catch (error) {
+    byId('quit').disabled = false;
+    say(error.message, true);
+  }
+});
 async function queueRefresh() {
   clearTimeout(refreshTimer);
-  if (polling) return;
+  if (polling || closed) return;
   polling = true;
   const connection = byId('connection');
   try {
     const snapshot = await api('/api/jobs');
+    if (closed) return;
     if (JSON.stringify(snapshot) !== JSON.stringify(jobs)) {
       const finishedChanged = snapshot.some(job => ['Finished','Partial'].includes(job.status) &&
         !jobs?.some(previous => previous.id === job.id && previous.status === job.status));
@@ -294,6 +313,7 @@ async function queueRefresh() {
     if (connection.textContent !== 'Server online') connection.textContent = 'Server online';
     connection.classList.remove('offline');
   } catch {
+    if (closed) return;
     if (connection.textContent !== 'Server offline') connection.textContent = 'Server offline';
     connection.classList.add('offline');
     if (!jobs) {
@@ -305,7 +325,7 @@ async function queueRefresh() {
     }
   } finally {
     polling = false;
-    refreshTimer = setTimeout(queueRefresh, document.hidden ? 6000 : 1600);
+    if (!closed) refreshTimer = setTimeout(queueRefresh, document.hidden ? 6000 : 1600);
   }
 }
 form.addEventListener('change', syncMode);

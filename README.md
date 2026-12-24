@@ -1,6 +1,6 @@
 # Open Downloader
 
-> **`rust-port` development:** The Rust queue core is testable with `cargo test --workspace --locked`. The browser app still uses the existing Python server. See the [migration review](maintenance/RUST-PORT.md) for scope, trade-offs and remaining work.
+> **`rust-port` development:** The Windows launcher and standalone queue core are Rust. The live server and queue still use Python, included privately in the Windows package. See the [migration review](maintenance/RUST-PORT.md) for remaining work.
 
 An open-source video and audio downloader for Windows. Paste links, pick an output, and manage downloads from a browser interface at **[127.0.0.1:8765](http://127.0.0.1:8765/)**. It runs on your PC, not on a hosted download service.
 
@@ -8,9 +8,14 @@ An open-source video and audio downloader for Windows. Paste links, pick an outp
 - Queue jobs for later, pause and resume, and find saved files in Explorer.
 - Optionally match public Spotify playlists to available audio from other sources.
 
-No Docker or Node.js required. The base app uses the Python standard library; optional Spotify support installs spotDL in its own virtual environment.
+## Run on Windows 10/11 x64 — no setup
 
-## Install
+1. Open [GitHub Releases](https://github.com/Akash-pugazh/open-downloader/releases) and choose a release containing **`Open-Downloader.exe`** under **Assets**. The old `v0.1.0` release is source-only.
+2. Double-click **`Open-Downloader.exe`**. The first launch unpacks the included tools privately and opens your browser. No separate Git, Python, Rust, WinGet, FFmpeg or Spotify setup is required. Online transfers still need internet access.
+
+Close the tab to leave jobs running. Double-click the EXE to reopen the app. To stop it, pause active jobs and use **Quit app** in the footer. The portable version does not change your system PATH or auto-start at sign-in. See [Windows release notes](maintenance/WINDOWS-RELEASE.md) for updates, removal and building the package.
+
+## Alternative: install from source
 
 From the checkout in PowerShell (no administrator needed; [WinGet](https://learn.microsoft.com/windows/package-manager/winget/) required):
 
@@ -30,7 +35,7 @@ The installer uses WinGet to locate or install Python, yt-dlp, FFmpeg and Deno. 
 
 ## Spotify
 
-Enable the optional, separate spotDL environment once:
+The standalone EXE includes this optional feature. **Source installs only:** enable the separate spotDL environment once:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -EnableSpotify
@@ -62,7 +67,7 @@ For options outside the UI, run `yt-dlp --help` in a new terminal. To list forma
 yt-dlp --paths "$env:USERPROFILE\Videos\Online Downloads" -F "VIDEO_URL"
 ```
 
-## Maintenance
+## Maintenance (source installs)
 
 ```powershell
 python -m unittest -v       # Offline option and HTTP tests
@@ -82,4 +87,4 @@ To enable CI, authenticate GitHub CLI with workflow permission (`gh auth refresh
 
 ## Contributing and license
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing, and [SECURITY.md](SECURITY.md) for reporting a security issue. Open Downloader is [MIT licensed](LICENSE). It uses separately installed projects including [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/), [Deno](https://deno.com/), and optionally [spotDL](https://github.com/spotDL/spotify-downloader), under their own licenses.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing, and [SECURITY.md](SECURITY.md) for reporting a security issue. Open Downloader is [MIT licensed](LICENSE). The portable release bundles tools that the source installer installs separately, including [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/), [Deno](https://deno.com/), and optionally [spotDL](https://github.com/spotDL/spotify-downloader), under their own licenses.

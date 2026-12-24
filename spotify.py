@@ -28,9 +28,9 @@ def spotify_folder(music, url):
     return folder
 
 
-def spotify_command(state, music, url, key, ffmpeg, provider):
+def spotify_command(state, music, url, key, ffmpeg, provider, bundled_python=None):
     kind, ident = spotify_item(url)
-    venv = state / 'spotdl-venv' / 'Scripts' / 'python.exe'
+    venv = bundled_python or state / 'spotdl-venv' / 'Scripts' / 'python.exe'
     if not venv.is_file():
         raise RuntimeError('Spotify support is not installed. Run Install.ps1 -EnableSpotify.')
     if not ffmpeg:

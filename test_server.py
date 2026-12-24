@@ -174,6 +174,52 @@ class QueueTest(unittest.TestCase):
                 server.check_running(active)
 
 
+class PortableTest(unittest.TestCase):
+    def test_packaged_commands_use_private_runtime_without_system_installs(self):
+        with TemporaryDirectory() as root:
+            state = Path(root).resolve()
+            python = state / 'runtime' / 'python.exe'
+            python.parent.mkdir()
+            python.touch()
+            with patch.multiple(server, BUNDLED_PYTHON=python, ROOT=state), patch('server.shutil.which', return_value=None):
+                cmd = server.downloader_command()
+                self.assertEqual(cmd[:5], [str(python), '-I', '-B', '-m', 'yt_dlp'])
+                self.assertEqual(cmd[-1], str(state / 'tools'))
+                command, *_ = server.spotify_command(state, state / 'Music', SPOTIFY_LINK,
+                                                      'test', 'ffmpeg.exe', 'youtube', python)
+                self.assertEqual(command[0], str(python))
+
+    def test_portable_quit_is_local_authenticated_and_requires_idle_queue(self):
+        with patch.multiple(server, JOBS={}, BUNDLED_PYTHON=Path('python.exe')):
+            with server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler) as httpd:
+                thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+                thread.start()
+                headers = {'Host': server.AUTHORITY, 'Origin': server.ORIGIN}
+                try:
+                    def quit_request():
+                        conn = HTTPConnection(*httpd.server_address, timeout=3)
+                        try:
+                            conn.request('POST', '/api/quit', '{}', headers)
+                            return conn.getresponse().status
+                        finally:
+                            conn.close()
+
+                    self.assertEqual(quit_request(), 403)
+                    headers['X-Download-Token'] = server.TOKEN
+                    with patch.object(server, 'BUNDLED_PYTHON', None):
+                        self.assertEqual(quit_request(), 404)
+                    for status in ('Queued', 'Downloading', 'Pausing', 'Cancelling'):
+                        server.JOBS['id'] = {'status': status}
+                        self.assertEqual(quit_request(), 409)
+                    server.JOBS['id'] = {'status': 'Paused'}
+                    self.assertEqual(quit_request(), 200)
+                    thread.join(timeout=3)
+                    self.assertFalse(thread.is_alive())
+                finally:
+                    httpd.shutdown()
+                    thread.join()
+
+
 class ApiTest(unittest.TestCase):
     def test_local_access_and_queueing(self):
         with TemporaryDirectory() as root, patch.multiple(server, STATE=Path(root), JOBS={}):
