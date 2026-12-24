@@ -220,16 +220,7 @@ async function reveal(button, name, collection) {
   const source = button.dataset.revealFolder || undefined;
   try {
     const result = await api('/api/reveal', {name, collection, source});
-    if (result.path) {
-      try {
-        await navigator.clipboard.writeText(result.path);
-        say(result.windows ? 'Folder path copied. Paste it into the File Explorer address bar.' : 'Folder path copied. Paste it into your file manager.');
-      } catch {
-        say(`Folder path: ${result.path}`);
-      }
-    } else {
-      say(result.foreground === false ? 'Opened in File Explorer. Windows kept keyboard focus in the browser.' : 'Opened in File Explorer.');
-    }
+    say(result.foreground === false ? 'Opened in File Explorer. Windows kept keyboard focus in the browser.' : 'Opened in File Explorer.');
   }
   catch (error) { say(error.message, true); }
   finally { button.disabled = false; }
@@ -301,7 +292,7 @@ async function queueRefresh() {
     if (!jobs) {
       for (const id of ['jobs','activity']) {
         byId(id).setAttribute('aria-busy','false');
-        empty(byId(id),'Could not reach the local server. Restart it from your checkout.');
+        empty(byId(id),'Could not reach the local server. Run Install.ps1 to restart it.');
       }
     }
   } finally {

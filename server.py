@@ -1,11 +1,10 @@
-"""Loopback-only front end for yt-dlp. Uses only the Python standard library."""
+"""Loopback-only Windows front end for yt-dlp. Uses only the Python standard library."""
 import json
 import logging
 import os
 import re
 import secrets
 import shutil
-import signal
 import subprocess
 import threading
 import time
@@ -26,10 +25,7 @@ TOKEN = secrets.token_urlsafe(32)
 ROOT = Path(__file__).resolve().parent
 DOWNLOADS = Path.home() / 'Videos' / 'Online Downloads'
 MUSIC = Path.home() / 'Music' / 'Spotify Downloads'
-if os.name == 'nt':
-    STATE = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'LocalVideoDownloader'
-else:
-    STATE = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local' / 'state') / 'open-downloader'
+STATE = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'LocalVideoDownloader'
 QUEUE_LIMIT = 8
 SPOTIFY_SLOTS = 2
 SPOTIFY_IDLE_SECONDS = 120
@@ -176,11 +172,9 @@ def check_running(job):
 
 
 def stop_process_tree(proc):
-    if proc is None:
+    if proc is None or proc.poll() is not None:
         return
     if os.name == 'nt':
-        if proc.poll() is not None:
-            return
         killer = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'System32' / 'taskkill.exe'
         result = subprocess.run([str(killer), '/PID', str(proc.pid), '/T', '/F'],
                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
@@ -188,11 +182,7 @@ def stop_process_tree(proc):
         if result.returncode and proc.poll() is None:
             raise OSError('Windows could not stop the downloader.')
     else:
-        # run_tool gives each downloader its own process group, including FFmpeg and Deno.
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        proc.terminate()
 
 
 def control_job(key, action):
@@ -269,7 +259,7 @@ def run_tool(command, on_line, cwd, job, profile=None):
         check_running(job)
         proc = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
-                                env=env, start_new_session=os.name != 'nt',
+                                env=env,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         job['_proc'] = proc
     done = threading.Event()
@@ -330,7 +320,7 @@ def validate_spotify_files(folder, job, on_line):
         return
     probe = shutil.which('ffprobe')
     if not probe:
-        raise RuntimeError('FFprobe is needed to verify existing Spotify files. Install FFmpeg and check PATH.')
+        raise RuntimeError('FFprobe is needed to verify existing Spotify files. Run Install.ps1 again.')
     for path in candidates:
         with LOCK:
             check_running(job)
@@ -436,7 +426,7 @@ def worker(spotify_worker=False):
                 continue
             exe = shutil.which('yt-dlp')
             if not exe:
-                raise RuntimeError('yt-dlp is missing from PATH. Follow the setup steps in README.md.')
+                raise RuntimeError('yt-dlp is missing from PATH. Run Install.ps1 again.')
             cmd = [exe, '--ignore-config', '--config-locations', str(ROOT / 'yt-dlp.conf'),
                    '--paths', str(DOWNLOADS), *options, '--', url]
             def on_line(line):
@@ -486,17 +476,6 @@ def reveal_in_explorer(path, select_file):
     if output.returncode or not isinstance(result, dict) or result.get('opened') is not True:
         raise OSError('Explorer did not open the requested folder or selection.')
     return {'opened': True, 'foreground': result.get('foreground') is True}
-
-
-def folder_location(path, select_file):
-    if os.name == 'nt':
-        return reveal_in_explorer(path, select_file)
-    folder = (path.parent if select_file else path).resolve()
-    if wslpath := shutil.which('wslpath'):
-        result = subprocess.run([wslpath, '-w', str(folder)], capture_output=True, text=True, timeout=3)
-        if result.returncode == 0 and result.stdout.strip():
-            return {'path': result.stdout.rstrip('\r\n'), 'windows': True}
-    return {'path': str(folder), 'windows': False}
 
 
 def valid_url(value):
@@ -574,13 +553,13 @@ class Handler(BaseHTTPRequestHandler):
                     if folder == MUSIC and folder.resolve() != folder:
                         raise ValueError('That folder redirects to another location.')
                     folder.mkdir(parents=True, exist_ok=True)
-                    result = folder_location(folder, False)
+                    result = reveal_in_explorer(folder, False)
                 else:
-                    result = folder_location(file_to_reveal(name, data.get('collection')), True)
+                    result = reveal_in_explorer(file_to_reveal(name, data.get('collection')), True)
             except (ValueError, TimeoutError):
                 return self.reply(400, {'error': 'That file or folder could not be selected.'})
             except (OSError, subprocess.TimeoutExpired):
-                return self.reply(500, {'error': 'Could not show the download folder.'})
+                return self.reply(500, {'error': 'Could not show this item in File Explorer.'})
             return self.reply(200, result)
         action = re.fullmatch(r'/api/jobs/([a-f0-9]{16})/(pause|resume|cancel|retry)', self.path)
         if action:
