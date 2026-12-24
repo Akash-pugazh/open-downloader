@@ -10,7 +10,7 @@ An open-source video and audio downloader for Windows. Paste links, pick an outp
 
 ## Run on Windows 10/11 x64 — no setup
 
-1. Open [GitHub Releases](https://github.com/Akash-pugazh/open-downloader/releases) and choose a release containing **`Open-Downloader.exe`** under **Assets**. The old `v0.1.0` release is source-only.
+1. **[Download Open-Downloader.exe](https://github.com/Akash-pugazh/open-downloader/releases/download/v0.2.0-beta.1/Open-Downloader.exe)** (unsigned Windows x64 beta), or get the [executable from this branch](release/Open-Downloader.exe) using **Download raw file**. The old `v0.1.0` release is source-only. The `.tar` files and source ZIP are not needed to run the app.
 2. Double-click **`Open-Downloader.exe`**. The first launch unpacks the included tools privately and opens your browser. No separate Git, Python, Rust, WinGet, FFmpeg or Spotify setup is required. Online transfers still need internet access.
 
 Close the tab to leave jobs running. Double-click the EXE to reopen the app. To stop it, pause active jobs and use **Quit app** in the footer. The portable version does not change your system PATH or auto-start at sign-in. See [Windows release notes](maintenance/WINDOWS-RELEASE.md) for updates, removal and building the package.

@@ -36,6 +36,11 @@ def self_test(server):
                 [server.BUNDLED_PYTHON, '-I', '-B', '-c',
                  'import spotdl, spotapi, ytmusicapi, mutagen, spotdl_runner; from spotdl import console_entry_point']):
         subprocess.run(cmd, check=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+    encoders = subprocess.check_output([ROOT / 'tools/ffmpeg.exe', '-hide_banner', '-encoders'],
+                                       timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+    names = {fields[1] for line in encoders.splitlines() if len(fields := line.split()) >= 2}
+    if not {b'aac', b'flac', b'libmp3lame', b'libopus'} <= names:
+        raise RuntimeError('Missing an audio encoder in the Windows media bundle')
     for _ in range(2):
         check_launch(server)
 
