@@ -20,9 +20,9 @@ def luminance(hex_color):
 
 
 def check_contrast(page):
-    for fore, back in [('ink', 'paper'), ('muted', 'panel'), ('accent', 'paper'),
-                       ('on-accent', 'accent'), ('ink', 'receipt'), ('muted', 'receipt'),
-                       ('error', 'panel'), ('waiting', 'paper'), ('ok', 'panel')]:
+    for fore, back in [('ink', 'paper'), ('muted', 'panel'), ('muted', 'paper'),
+                       ('accent', 'paper'), ('accent', 'selected'), ('on-accent', 'accent'),
+                       ('on-accent', 'hover'), ('error', 'paper'), ('waiting', 'paper'), ('ok', 'paper')]:
         colors = page.evaluate('(tokens) => tokens.map(t => getComputedStyle(document.documentElement).getPropertyValue(`--${t}`).trim())', [fore, back])
         low, high = sorted(map(luminance, colors))
         assert (high + 0.05) / (low + 0.05) >= 4.5, (fore, back)
@@ -51,7 +51,26 @@ def check():
         expect(page.get_by_role('heading', name='Download media')).to_be_visible()
         expect(page).to_have_title('Open Downloader')
         expect(page.get_by_text('Server online')).to_be_visible()
-        check_contrast(page)
+        for scheme in ('dark', 'light'):
+            page.emulate_media(color_scheme=scheme)
+            check_contrast(page)
+        expect(page.locator('#transfer-route')).to_be_hidden()
+        expect(page.locator('#submit')).to_be_in_viewport()
+        page.get_by_label('Media links').fill('https://example.com/test.mp4')
+        expect(page.locator('#transfer-route')).to_be_visible()
+        page.locator('#advanced-options summary').click()
+        page.get_by_label('Exact format IDs').fill('137+140')
+        expect(page.get_by_label('Max resolution')).to_be_disabled()
+        expect(page.locator('#transfer-format')).to_have_text('Video · 137+140')
+        page.get_by_label('Exact format IDs').fill('')
+        expect(page.get_by_label('Max resolution')).to_be_enabled()
+        page.get_by_label('Save thumbnail').check()
+        page.locator('#advanced-options summary').click()
+        expect(page.locator('#option-count')).to_have_text('(1)')
+        page.get_by_text('List formats', exact=True).click()
+        expect(page.locator('#option-count')).to_be_empty()
+        expect(page.locator('#destination-button')).to_be_hidden()
+        page.get_by_label('Media links').fill('')
         page.get_by_text('Audio', exact=True).click()
         expect(page.get_by_label('Audio format')).to_be_visible()
         expect(page.get_by_label('Max resolution')).to_be_hidden()
@@ -97,12 +116,26 @@ def check():
         page.get_by_role('button', name='Show Example clip.mp4 in folder').click()
         expect(page.get_by_text('Opened in File Explorer.')).to_be_visible()
         assert calls[-1][1] == {'name':'Example clip.mp4'}
-        for width in (320, 390, 768):
+        for width in (320, 390, 545, 720, 768):
             page.set_viewport_size({'width': width, 'height': 844})
             for name, heading in [('Download', 'Download media'), ('Queue', 'Queue'), ('Library', 'Library')]:
                 page.get_by_role('link', name=name, exact=True).click()
                 expect(page.get_by_role('heading', name=heading, exact=True)).to_be_visible()
                 assert page.evaluate('document.documentElement.scrollWidth === innerWidth'), (width, name)
+        page.get_by_role('link', name='Download', exact=True).click()
+        page.set_viewport_size({'width': 320, 'height': 844})
+        links = page.get_by_label('Media links')
+        links.fill('https://example.com/media')
+        page.get_by_text('Video', exact=True).click()
+        page.locator('#advanced-options summary').click()
+        page.get_by_label('Exact format IDs').fill('a' * 40 + '+' + 'b' * 40)
+        assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
+        page.route('**/api/jobs', lambda route: route.fulfill(status=429, json={'error': 'Queue full.'})
+                   if route.request.method == 'POST' else route.fallback())
+        links.press('Control+Enter')
+        expect(page.locator('#message')).to_have_text('Queue full.')
+        expect(links).to_have_value('https://example.com/media')
+        expect(page.locator('#submit')).to_be_enabled()
         assert not errors, errors
         browser.close()
     print('Desktop and mobile browser smoke tests passed.')
