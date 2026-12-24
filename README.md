@@ -1,5 +1,7 @@
 # Open Downloader
 
+> **`rust-port` development:** The Rust queue core is testable with `cargo test --workspace --locked`. The browser app still uses the existing Python server. See the [migration review](maintenance/RUST-PORT.md) for scope, trade-offs and remaining work.
+
 An open-source video and audio downloader for Windows. Paste links, pick an output, and manage downloads from a browser interface at **[127.0.0.1:8765](http://127.0.0.1:8765/)**. It runs on your PC, not on a hosted download service.
 
 - Save supported video or audio links, or inspect their available formats.
@@ -22,7 +24,7 @@ The installer uses WinGet to locate or install Python, yt-dlp, FFmpeg and Deno. 
 
 ## Workspace
 
-- **Download:** Paste up to eight links. Use **Transfer details** to confirm the source, format, and destination. Queue now or use **Save for later** to create a paused job. Choose Video, Audio, or List formats; Spotify links switch to MP3 automatically. Ctrl+Enter queues from the link field.
+- **Download:** Paste up to eight links. Check the source and output at the bottom of the link field. The folder path beside the queue actions opens the destination. Queue now or use **Save for later** to create a paused job. Choose Video, Audio, or List formats; Spotify links switch to MP3 automatically. Ctrl+Enter queues from the link field.
 - **Queue:** Two distinct Spotify jobs can run at once, alongside one video-site job. Pause, resume, cancel, or retry without losing the original settings. Cancel keeps any existing files. Video transfers resume from partial files when the source supports it. Jobs and recent history are stored locally; after the service restarts, unfinished jobs wait in **Paused** until you resume them.
 - **Library:** Find recent video and Spotify media by filename. **Show in folder** selects the exact file in Windows Explorer and brings its window forward when Windows permits. Files stay available across app restarts.
 

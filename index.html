@@ -21,7 +21,6 @@
   <symbol id="i-video" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 9l5 3-5 3z"/></symbol>
   <symbol id="i-audio" viewBox="0 0 24 24"><path d="M10 18V6l10-2v12m-10 2c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2Zm10-2c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2Z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></symbol>
-  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m7 2v4m-5 2v4"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 5H6a1 1 0 0 0-1 1v14h14V6a1 1 0 0 0-1-1h-3M9 3h6v5H9z"/></symbol>
 </svg>
@@ -30,27 +29,35 @@
     <a class="brand" href="#download"><span class="brand-mark"><svg aria-hidden="true"><use href="#i-download"/></svg></span><span>Open Downloader</span></a>
     <nav aria-label="Workspace">
       <a href="#download" aria-current="page">Download</a>
-      <a href="#queue">Queue <span class="nav-count" id="nav-count" hidden></span></a>
+      <a href="#queue">Queue <span class="nav-count" id="nav-count" aria-hidden="true" hidden></span></a>
       <a href="#library">Library</a>
     </nav>
-    <span class="connection" id="connection" role="status">Connecting</span>
   </div>
 </header>
 <main id="main" tabindex="-1">
   <noscript><p>This local application needs JavaScript to submit jobs and show your files.</p></noscript>
   <section id="view-download" aria-labelledby="download-heading">
-    <header class="page-head"><h1 id="download-heading" tabindex="-1">Download media</h1><p>Save video and audio from links to this PC.</p></header>
-    <form id="form" class="compose">
-        <div class="form-header">
-          <label for="links">Media links</label>
-          <button type="button" id="paste-links" class="text-link" hidden><svg aria-hidden="true"><use href="#i-clipboard"/></svg>Paste</button>
+    <form id="form">
+      <header class="section-head">
+        <h1 id="download-heading" tabindex="-1">Download media</h1>
+        <button type="button" id="paste-links" class="text-link" hidden><svg aria-hidden="true"><use href="#i-clipboard"/></svg>Paste</button>
+      </header>
+      <div class="link-field">
+        <label for="links" class="visually-hidden">Media links</label>
+        <textarea id="links" rows="3" required maxlength="6000" aria-describedby="link-tip message" aria-keyshortcuts="Control+Enter Meta+Enter" placeholder="Paste a video, audio or Spotify link" spellcheck="false" autocapitalize="off"></textarea>
+        <div class="link-foot">
+          <p id="link-tip">Up to eight links, one per line</p>
+          <div id="transfer-route" hidden>
+            <span class="visually-hidden">Source: </span><span id="transfer-source"></span>
+            <svg aria-hidden="true"><use href="#i-arrow"/></svg>
+            <span class="visually-hidden">Output: </span><span id="transfer-format"></span>
+          </div>
+          <span id="link-count" class="counter" aria-label="Links entered">0 / 8</span>
         </div>
-        <textarea id="links" required maxlength="6000" aria-describedby="link-tip message" aria-keyshortcuts="Control+Enter" placeholder="Paste a video or Spotify link…" spellcheck="false" autocapitalize="off"></textarea>
-        <div class="link-foot"><p class="muted help" id="link-tip">Up to eight links, one per line</p><span id="link-count" class="counter" aria-label="Links entered">0 / 8</span></div>
-        <div class="spotify-info" id="spotify-info" hidden>
-          <strong>Spotify links detected · MP3</strong>
-          <p class="muted help">Track matching tries YouTube Music, YouTube, SoundCloud, then Bandcamp. Tracks without a downloadable match are reported in the queue.</p>
-        </div>
+      </div>
+      <p id="message" role="status"></p>
+      <p id="spotify-info" hidden><strong>Spotify links detected.</strong> Spotify supplies track details. Audio matches from other sources may vary.</p>
+      <div class="output-row">
         <fieldset id="mode-group" class="mode-group">
           <legend>Output</legend>
           <div class="mode-controls">
@@ -64,47 +71,47 @@
           <label>Max resolution<select id="quality"><option value="best">Best available</option><option value="2160">2160p · 4K</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></label>
         </div>
         <label id="audio-settings" hidden>Audio format<select id="audio-profile"><option value="mp3">MP3</option><option value="m4a">M4A</option><option value="opus">Opus</option><option value="flac">FLAC</option></select></label>
-        <p id="formats-note" class="muted help" hidden>No files are saved. Stream IDs will appear in the Queue.</p>
-        <details id="advanced-options" class="advanced">
-          <summary><svg aria-hidden="true"><use href="#i-settings"/></svg>Advanced options<svg class="chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+        <p id="formats-note" class="muted help" hidden>See stream IDs in Queue. No files are saved.</p>
+      </div>
+      <details id="advanced-options" class="advanced">
+          <summary><svg class="chevron" aria-hidden="true"><use href="#i-chevron"/></svg>Advanced options<span id="option-count"></span></summary>
           <div class="advanced-body">
-            <label>Playlist item limit<input id="playlist" type="number" min="0" max="100" value="0" required aria-describedby="playlist-tip"></label>
-            <p class="muted help" id="playlist-tip">0 = single video. Set 1–100 to process playlist entries.</p>
-            <div id="format-field"><label>Exact format IDs<input id="format-ids" placeholder="e.g. 137+140" maxlength="81" aria-describedby="format-tip"></label><p class="muted help" id="format-tip">Use IDs from List formats. This overrides the resolution limit.</p></div>
+            <div><label>Playlist item limit<input id="playlist" type="number" min="0" max="100" value="0" required aria-describedby="playlist-tip"></label>
+            <p class="muted help" id="playlist-tip">0 for a single video, 1–100 for a playlist.</p></div>
+            <div id="format-field"><label>Exact format IDs<input id="format-ids" placeholder="e.g. 137+140" maxlength="81" aria-describedby="format-tip"></label><p class="muted help" id="format-tip">IDs from List formats override the resolution limit.</p></div>
             <fieldset id="extras"><legend>Extras</legend>
-              <label class="check"><input type="checkbox" id="captions"> Save English subtitles, when available</label>
-              <label class="check"><input type="checkbox" id="thumbnail"> Save a separate thumbnail</label>
-              <label class="check"><input type="checkbox" id="metadata"> Embed available metadata</label>
+              <label class="check"><input type="checkbox" id="captions"> English subtitles</label>
+              <label class="check"><input type="checkbox" id="thumbnail"> Save thumbnail</label>
+              <label class="check"><input type="checkbox" id="metadata"> Embed metadata</label>
             </fieldset>
           </div>
-        </details>
-        <div class="form-footer"><button id="submit" class="primary"><svg aria-hidden="true"><use href="#i-download"/></svg><span>Queue download</span></button><button id="queue-later" type="submit" class="secondary">Save for later</button><span class="shortcut" aria-hidden="true"><kbd>Ctrl</kbd> <kbd>Enter</kbd></span><p id="message" role="status"></p></div>
-        <div class="transfer-summary" aria-label="Transfer details">
-          <dl class="transfer-route">
-            <div><dt>Source</dt><dd id="transfer-source">Waiting for a link</dd></div>
-            <div><dt>Output</dt><dd id="transfer-format">Video · MP4 preferred</dd></div>
-            <div><dt>Save to</dt><dd id="destination-path">Videos / Online Downloads</dd></div>
-          </dl>
-          <button id="destination-button" type="button" class="text-link" data-reveal-folder><svg aria-hidden="true"><use href="#i-folder"/></svg>Open folder</button>
+      </details>
+      <div class="form-footer">
+        <button id="destination-button" type="button" class="text-link" data-reveal-folder title="Open destination folder">
+          <svg aria-hidden="true"><use href="#i-folder"/></svg><span class="visually-hidden">Open folder: </span><span id="destination-path">Videos / Online Downloads</span>
+        </button>
+        <div class="actions">
+          <button id="submit" class="primary"><svg aria-hidden="true"><use href="#i-download"/></svg><span>Queue download</span><kbd aria-hidden="true">Ctrl ↵</kbd></button>
+          <button id="queue-later" type="submit" class="text-link">Save for later</button>
         </div>
+      </div>
     </form>
-    <section class="activity" aria-labelledby="activity-heading">
+    <section class="activity" aria-labelledby="activity-heading" hidden>
       <div class="section-head"><h2 id="activity-heading">Recent transfers</h2><a class="text-link" href="#queue">View queue <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
       <div class="activity-list" id="activity" aria-busy="true"><p class="empty">Loading recent jobs…</p></div>
     </section>
   </section>
   <section id="view-queue" aria-labelledby="queue-heading" hidden>
-    <header class="page-head"><h1 id="queue-heading" tabindex="-1">Queue</h1><p>Two Spotify downloads can run at once, plus one from a video site. Pause or resume a job without deleting finished files.</p></header>
-    <div class="section-head list-toolbar"><h2>Download activity</h2><label class="visually-hidden" for="job-filter">Filter jobs</label><select id="job-filter"><option value="all">All jobs</option><option value="active">Active</option><option value="Paused">Paused</option><option value="Finished">Finished</option><option value="Partial">Partial</option><option value="Failed">Failed</option><option value="Cancelled">Cancelled</option></select></div>
+    <header class="section-head list-toolbar"><h1 id="queue-heading" tabindex="-1">Queue</h1><label class="visually-hidden" for="job-filter">Filter jobs</label><select id="job-filter"><option value="all">All jobs</option><option value="active">Active</option><option value="Paused">Paused</option><option value="Finished">Finished</option><option value="Partial">Partial</option><option value="Failed">Failed</option><option value="Cancelled">Cancelled</option></select></header>
     <div class="job-list panel" id="jobs" aria-busy="true"><p class="empty">Loading jobs…</p></div>
   </section>
   <section id="view-library" aria-labelledby="library-heading" hidden>
-    <header class="page-head"><h1 id="library-heading" tabindex="-1">Library</h1><p>Browse media saved from video sites and Spotify.</p></header>
+    <header class="section-head"><h1 id="library-heading" tabindex="-1">Library</h1></header>
     <div class="section-head list-toolbar library-toolbar"><label class="visually-hidden" for="file-search">Search media files</label><input id="file-search" type="search" placeholder="Filter by filename"><div class="folder-actions"><button type="button" class="secondary" data-reveal-folder><svg aria-hidden="true"><use href="#i-folder"/></svg>Video folder</button><button type="button" class="secondary" data-reveal-folder="spotify"><svg aria-hidden="true"><use href="#i-folder"/></svg>Spotify folder</button></div></div>
     <div class="panel file-list" id="library-files" aria-busy="true"><p class="empty">Loading files…</p></div>
   </section>
   <p class="notice" id="notice" role="status" hidden></p>
 </main>
-<footer class="site-footer"><div class="footer-inner"><span>Open Downloader · Windows</span><a href="https://github.com/Akash-pugazh/open-downloader" rel="noreferrer">Source on GitHub <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div></footer>
+<footer class="site-footer"><div class="footer-inner"><span class="connection" id="connection" role="status">Connecting</span><a href="https://github.com/Akash-pugazh/open-downloader" rel="noreferrer">Source on GitHub <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div></footer>
 </body>
 </html>

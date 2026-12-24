@@ -74,10 +74,16 @@ function syncMode() {
   byId('formats-note').hidden = !formats;
   byId('extras').hidden = formats;
   const hosts = [...new Set(urls.map(hostname).filter(host => host !== 'Link'))];
-  byId('transfer-source').textContent = spotify ? 'Spotify' : hosts.length > 1 ? `${hosts.length} sites` : hosts[0] || 'Waiting for a link';
+  byId('link-tip').hidden = hosts.length > 0;
+  byId('transfer-route').hidden = !hosts.length;
+  byId('transfer-source').textContent = spotify ? 'Spotify' : hosts.length > 1 ? `${hosts.length} sites` : hosts[0] || '';
   const profile = byId('video-profile').selectedOptions[0].textContent;
   const quality = byId('quality').value;
-  const format = byId('format-ids').value.trim();
+  const format = value === 'video' ? byId('format-ids').value.trim() : '';
+  const extras = formats ? 0 : byId('extras').querySelectorAll(':checked').length;
+  const applied = extras + Number(!!format) + Number(byId('playlist').valueAsNumber > 0);
+  byId('option-count').textContent = applied ? `(${applied})` : '';
+  byId('quality').disabled = !!format;
   byId('transfer-format').textContent = spotify ? 'MP3 tracks + M3U8 playlist' : formats ? 'Inspect stream formats'
     : value === 'audio' ? byId('audio-profile').selectedOptions[0].textContent
     : format ? `Video · ${format}` : `Video · ${profile}${quality === 'best' ? '' : ` · up to ${quality}p`}`;
@@ -92,6 +98,7 @@ function syncLinks() {
   byId('link-count').textContent = `${count} / 8`;
   byId('link-count').classList.toggle('error', count > 8);
   links.removeAttribute('aria-invalid');
+  renderMessage('');
   syncMode();
 }
 function hostname(url) {
@@ -148,7 +155,7 @@ function updateRow(field, job, compact) {
     : job.status === 'Downloading' ? [sourceLabels[job.provider], job.tracks_total ? `${job.tracks_total} tracks` : ''].filter(Boolean).join(' · ')
     : typeof job.tracks_saved === 'number' ? `${job.tracks_saved}${job.tracks_total ? ` / ${job.tracks_total}` : ''} track(s) available`
     : sourceLabels[job.provider] || hostname(job.url);
-  field.metadata.textContent = [modeName(job), detail].filter(Boolean).join(' · ');
+  field.metadata.textContent = [modeName(job), detail === title ? '' : detail].filter(Boolean).join(' · ');
   field.transfer.hidden = job.status !== 'Downloading' || typeof job.progress !== 'number';
   if (!field.transfer.hidden) {
     field.progress.value = job.progress;
@@ -199,8 +206,8 @@ function renderJobs() {
       current = field.row.nextElementSibling;
     }
   }
-  if (!jobs.length) empty(activity, 'Nothing in the queue yet. New jobs will appear here.');
-  else {
+  activity.closest('section').hidden = !jobs.length;
+  if (jobs.length) {
     activity.replaceChildren();
     for (const job of jobs.slice(0, 4)) {
       const field = makeRow(true);
@@ -290,6 +297,7 @@ async function queueRefresh() {
     if (connection.textContent !== 'Server offline') connection.textContent = 'Server offline';
     connection.classList.add('offline');
     if (!jobs) {
+      byId('activity').closest('section').hidden = false;
       for (const id of ['jobs','activity']) {
         byId(id).setAttribute('aria-busy','false');
         empty(byId(id),'Could not reach the local server. Run Install.ps1 to restart it.');
@@ -303,6 +311,7 @@ async function queueRefresh() {
 form.addEventListener('change', syncMode);
 links.addEventListener('input', syncLinks);
 byId('format-ids').addEventListener('input', syncMode);
+byId('playlist').addEventListener('input', syncMode);
 const paste = byId('paste-links');
 if (navigator.clipboard?.readText) {
   paste.hidden = false;
@@ -347,6 +356,7 @@ form.addEventListener('submit', async event => {
     return;
   }
   const paused = event.submitter === queueLater;
+  const draft = links.value;
   submit.disabled = queueLater.disabled = true;
   renderMessage(paused ? 'Saving for later…' : 'Adding to queue…');
   try {
@@ -354,8 +364,10 @@ form.addEventListener('submit', async event => {
     const data = await api('/api/jobs', {urls, mode:hasSpotify ? 'spotify' : selected === 'video' ? byId('video-profile').value : selected === 'audio' ? byId('audio-profile').value : 'formats',
       quality:byId('quality').value, playlist:Number(byId('playlist').value), format_ids:byId('format-ids').value.trim(),
       captions:byId('captions').checked, thumbnail:byId('thumbnail').checked, metadata:byId('metadata').checked, paused});
-    links.value = '';
-    syncLinks();
+    if (links.value === draft) {
+      links.value = '';
+      syncLinks();
+    }
     renderMessage(`${data.count} ${data.count === 1 ? 'link' : 'links'} ${paused ? 'saved, paused in Queue' : 'added to the queue'}.`);
     queueRefresh();
   } catch (error) { renderMessage(error.message, true); }
