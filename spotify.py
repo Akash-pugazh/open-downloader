@@ -1,4 +1,5 @@
 """spotDL adapter for public Spotify playlist, album and track links."""
+import os
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -30,11 +31,11 @@ def spotify_folder(music, url):
 
 def spotify_command(state, music, url, key, ffmpeg, provider):
     kind, ident = spotify_item(url)
-    venv = state / 'spotdl-venv' / 'Scripts' / 'python.exe'
+    venv = state / 'spotdl-venv' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
     if not venv.is_file():
-        raise RuntimeError('Spotify support is not installed. Run Install.ps1 -EnableSpotify.')
+        raise RuntimeError('Spotify support is not installed. See the Spotify setup in README.md.')
     if not ffmpeg:
-        raise RuntimeError('FFmpeg is missing from PATH. Run Install.ps1 again.')
+        raise RuntimeError('FFmpeg is missing from PATH. Follow the setup steps in README.md.')
     folder = spotify_folder(music, url)
     folder.mkdir(parents=True, exist_ok=True)
     report = state / f'spotify-errors-{key}.txt'

@@ -1,0 +1,10 @@
+[Unit]
+Description=Open Downloader (local WSL/Linux development checkout)
+
+[Service]
+ExecStart=/bin/bash %h/projects/open-downloader/run.sh
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target

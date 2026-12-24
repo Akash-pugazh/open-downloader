@@ -1,4 +1,6 @@
 import json
+import os
+import signal
 import threading
 import unittest
 from pathlib import Path
@@ -34,7 +36,7 @@ class SpotifyTest(unittest.TestCase):
     def test_fallback_keeps_matches_and_stops_when_complete(self):
         with TemporaryDirectory() as root:
             state = Path(root).resolve()
-            tool = state / 'spotdl-venv' / 'Scripts' / 'python.exe'
+            tool = state / 'spotdl-venv' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
             tool.parent.mkdir(parents=True)
             tool.touch()
             music = state / 'Music'
@@ -106,7 +108,30 @@ class LibraryTest(unittest.TestCase):
                         server.file_to_reveal(name)
 
 
+    @unittest.skipIf(os.name == 'nt', 'POSIX folder locations')
+    def test_folder_location_on_linux_and_wsl(self):
+        with TemporaryDirectory() as root:
+            folder = Path(root).resolve()
+            media = folder / 'video.mp4'
+            with patch('server.shutil.which', return_value=None):
+                self.assertEqual(server.folder_location(media, True), {'path': str(folder), 'windows': False})
+            unc = r'\\wsl.localhost\Ubuntu-24.04\home\user\Videos'
+            with patch('server.shutil.which', return_value='/usr/bin/wslpath'), patch('server.subprocess.run') as run:
+                run.return_value = CompletedProcess([], 0, stdout=unc + '\n')
+                self.assertEqual(server.folder_location(media, True), {'path': unc, 'windows': True})
+                self.assertEqual(run.call_args.args[0], ['/usr/bin/wslpath', '-w', str(folder)])
+
+
 class QueueTest(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'POSIX process groups')
+    def test_stop_process_group(self):
+        with patch('server.os.killpg') as killpg:
+            proc = SimpleNamespace(pid=123)
+            server.stop_process_tree(proc)
+            killpg.assert_called_once_with(123, signal.SIGKILL)
+            killpg.side_effect = ProcessLookupError
+            server.stop_process_tree(proc)
+
     def test_parallel_scheduler_skips_active_spotify_collection(self):
         other = SPOTIFY_LINK[:-1] + '2'
         with TemporaryDirectory() as root, patch.multiple(server, STATE=Path(root), JOBS={}):
